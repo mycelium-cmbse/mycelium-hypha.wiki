@@ -1,6 +1,6 @@
 # Generation Pipelines
 
-Three pipelines under `tools/` turn the raw OMG sources in `sources/<tag>/` into the [[knowledge base|Knowledge-Base]] under `knowledge/<tag>/`. None of them ship with the installed plugin, they exist to build what the plugin reads. All are driven by [[the `hypha` CLI|Hypha-CLI]], never by the test runner: no test writes into `knowledge/`, so `dotnet test` / `pytest` always leave the working tree clean.
+Three pipelines under `tools/` turn the raw OMG sources in `sources/<tag>/` into the [[knowledge base|Knowledge-Base]] under `knowledge/<tag>/`. The .NET pipelines exist only to build what the plugin reads ahead of time; `tools/spec-extract` is the exception – it ships *with* an installed plugin (a marketplace install is a full tag-pinned checkout) and now actually runs there too, via `uv` (see [[below|Generation-Pipelines#tools-spec-extract]]). All are driven by [[the `hypha` CLI|Hypha-CLI]], never by the test runner: no test writes into `knowledge/`, so `dotnet test` / `pytest` always leave the working tree clean.
 
 ## Generation order {#order}
 
@@ -12,9 +12,10 @@ Three pipelines under `tools/` turn the raw OMG sources in `sources/<tag>/` into
 | 20 | `grammar-references` | `GrammarReferenceGenerator` |
 | 30 | `textual-notation` | `TextualNotationGenerator` |
 | 35 | `model-library` | `ModelLibraryGenerator` |
-| 40 | `cross-references` | `CrossReferenceGenerator` (last, it reads the index and generated examples of everything before it) |
+| 37 | `spec` | `SpecGenerator` (needs the OMG PDFs and provisions `uv` on demand – see [[below|Generation-Pipelines#tools-spec-extract]]) |
+| 40 | `cross-references` | `CrossReferenceGenerator` (last, it reads the index and generated examples of everything before it, including `spec`'s catalog when present) |
 
-A generator whose inputs are absent returns `Skipped` with a reason, so CI stays green without the copyrighted/optional inputs (spec PDFs, in particular). A generator whose inputs are present but would yield *wrong* output throws instead of guessing, a missing metamodel index, a clause title reaching
+A generator whose inputs are absent returns `Skipped` with a reason, so CI stays green without the copyrighted/optional inputs (spec PDFs, in particular) – `spec` degrades the same way when `uv` itself can't be provisioned (offline the first time, or an unsupported platform). A generator whose inputs are present but would yield *wrong* output throws instead of guessing, a missing metamodel index, a clause title reaching
 the cross-references, a slug collision.
 
 ## `tools/metamodel-gen`
@@ -43,11 +44,14 @@ The larger of the two class libraries (namespace `Hypha.Knowledge`), covering gr
 
 `Hypha.Knowledge.Tests` covers all of the above with NUnit, including a `[Explicit]`, `TestCategory=Live` fixture (`LiveReleaseFetch`) that really talks to GitHub, opt-in only, per [[Developers Experience|Developers-Experience]].
 
-## `tools/spec-extract`
+## `tools/spec-extract` {#tools-spec-extract}
 
 The one Python component in the repository (Python ≥ 3.12), scoped purely to turning the OMG specification PDFs into markdown clauses. It reads `sources/<tag>/specs/*.pdf` and writes `knowledge/<tag>/spec/{kerml,sysml2}/`, both git-ignored, since the OMG license forbids redistributing the PDFs or their extracted text (see [[Sources and Licensing|Sources-And-Licensing]]).
 
-Because its only output is git-ignored, this pipeline is deliberately test-driven rather than exposed as its own CLI: a test writing it can never dirty the repository. `test_generate.py` is what actually produces `knowledge/<tag>/spec/` when the PDFs are present; tests skip cleanly when they are not.
+Two ways to run it, both calling the same `spec_extract.pipeline` functions:
+
+- **`hypha generate spec --tag <tag>`** – what an installed plugin runs, and what makes spec-citation quoting work without a maintainer source checkout. `SpecGenerator` (`Hypha.Knowledge/Generation/SpecGenerator.cs`) fetches and caches [`uv`](https://docs.astral.sh/uv/) from its own GitHub releases – mirroring how the `SessionStart` hook self-fetches the `hypha` CLI (see [[Skills and Agents#the-sessionstart-hook|Skills-And-Agents]]) – then runs `uv run --project tools/spec-extract python -m spec_extract --repo-root <root> --tag <tag>`. `uv` resolves or fetches a matching Python itself and installs this project's dependencies into a managed venv on demand, so neither a pre-existing Python nor a provisioned `.venv` is needed.
+- **`pytest`** – still the maintainer-facing way to regenerate every installed release at once. Because its only output is git-ignored, this half stays deliberately test-driven: a test writing it can never dirty the repository. `test_generate.py` is what actually produces `knowledge/<tag>/spec/` when the PDFs are present; tests skip cleanly when they are not.
 
 Each layer is a pure function, unit-tested on synthetic data, with one skip-if-absent test exercising the real PDF:
 
@@ -73,10 +77,12 @@ pytest
 pytest tests/test_clauses.py::test_detects_clauses_and_groups_body   # one test
 ```
 
-Or, without a local Python install, via [`uv`](https://docs.astral.sh/uv/):
+Or, without a local Python install, via `uv`:
 
 ```sh
 uv run --python 3.12 --extra dev pytest
 ```
 
-This pipeline is explicitly *not* frozen into a distributable binary – doing so would pull in ~104 MB / 2,910 files of native wheels (Pillow, cryptography, pdfminer), which was rejected as disproportionate to what a maintainer-only, occasional-use tool needs.
+`python -m spec_extract --repo-root <path> --tag <tag> [--out-root <path>]` is the non-pytest entry point `SpecGenerator` drives (`--out-root` defaults to `--repo-root`; a caller redirecting output, e.g. `hypha generate --output`, passes it explicitly so `sources/<tag>/specs/` is still read from `--repo-root` while only the write target moves).
+
+Freezing this environment into a distributable binary was considered and rejected: it would pull in ~104 MB / 2,910 files of native wheels (Pillow, cryptography, pdfminer), and PyInstaller/Nuitka are least reliable at exactly that weight. Shipping the *interpreter fetch* instead – `uv` resolves or fetches a matching Python itself, rather than a frozen build carrying one – sidesteps that weight entirely, and is what let spec-citation stop being maintainer-only.

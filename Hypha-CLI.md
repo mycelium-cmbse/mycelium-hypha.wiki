@@ -33,7 +33,7 @@ All verbs accept `--repository-root`, `--token`, `--log-level` and `--no-logo`.
 | `hypha check [--json]` | Read-only comparison of what is installed against what upstream offers; the one verb the `SessionStart` hook drives – it never fetches, generates or deletes |
 | `hypha move-window --tag <release> [--keep N]` | **Maintainer-only.** Fetch → regenerate → re-extract spec text → re-bless the `Hypha.MetamodelGen.Tests` `Expected/` fixtures → a final self-consistency check → prune whichever locally-installed releases fall outside `--keep` (default 2). Needs a full source checkout and a provisioned `tools/spec-extract` virtualenv, since it shells out to `dotnet test`/`pytest` as subordinate steps |
 
-Generated artifacts, in the order they run (see [[Generation Pipelines#order|Generation-Pipelines]]): `metamodel`, `grammar-references`, `textual-notation`, `model-library`, `cross-references`, discovered from the registered `IKnowledgeGenerator` implementations, never hardcoded, so adding a generator adds its verb rather than requiring a CLI change.
+Generated artifacts, in the order they run (see [[Generation Pipelines#order|Generation-Pipelines]]): `metamodel`, `grammar-references`, `textual-notation`, `model-library`, `spec`, `cross-references`, discovered from the registered `IKnowledgeGenerator` implementations, never hardcoded, so adding a generator adds its verb rather than requiring a CLI change. `spec` is unlike the rest: it needs the OMG PDFs (`hypha fetch` gets them by default) and, the first time, fetches and caches its own copy of `uv` to run `tools/spec-extract` through – see [[Generation Pipelines#tools-spec-extract|Generation-Pipelines]].
 
 ### Examples
 

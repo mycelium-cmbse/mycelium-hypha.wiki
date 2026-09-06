@@ -22,7 +22,7 @@
 
 3. Ask it, for example, *"what SysML v2 releases are available?"* Claude will report that nothing is installed yet, name the releases available upstream, and ask which one to fetch – this is the first visible sign anything happened. Confirm a release, and it fetches and generates it for you (see [[The Knowledge Base|Knowledge-Base]] and [[Hypha CLI|Hypha-CLI]]).
 
-4. Ask your real question. Metamodel lookup and validation work as soon as a release is installed; **spec citation additionally needs the specification text generated locally**, which needs a maintainer source checkout (see [[The Knowledge Base#spec|Knowledge-Base]]).
+4. Ask your real question. Metamodel lookup and validation work as soon as a release is installed; **spec citation additionally needs the specification text generated locally**, which `hypha generate` now does on its own once a release's OMG PDFs are fetched – no maintainer source checkout needed any more (see [[The Knowledge Base#spec|Knowledge-Base]]).
 
 Run `/overview` at any point for a fixed summary of Hypha's three capabilities with example prompts.
 

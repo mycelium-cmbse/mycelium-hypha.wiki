@@ -38,7 +38,9 @@ Each skill's procedure names when to hand off to its corresponding subagent, typ
 
 ## Commands
 
-`/overview` (`commands/overview.md`) shows a fixed, verbatim overview of Hypha's three capabilities: metamodel lookup, spec citation, validation; with example prompts, plus a note that spec citation needs the three OMG PDFs placed manually in `sources/<tag>/specs/` and regenerated via `tools/spec-extract`. It never triggers automatically (`disable-model-invocation: true`); it only runs when a user types it.
+`/overview` (`commands/overview.md`) shows a fixed, verbatim overview of Hypha's three capabilities: metamodel lookup, spec citation, validation; with example prompts. It never triggers automatically (`disable-model-invocation: true`); it only runs when a user types it.
+
+> As of `hypha` `1.3.0`/plugin `v2.1.0`, spec citation no longer needs the PDFs placed or `tools/spec-extract` run manually – `hypha fetch` downloads them by default and `hypha generate` extracts them via `uv` on its own (see [[Generation Pipelines#tools-spec-extract|Generation-Pipelines]]). `commands/overview.md`'s own wording still describes the old manual steps; see if it's been refreshed to match before trusting it verbatim.
 
 ## The SessionStart hook
 
