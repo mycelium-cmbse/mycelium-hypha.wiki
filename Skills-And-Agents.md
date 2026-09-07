@@ -44,7 +44,7 @@ Each skill's procedure names when to hand off to its corresponding subagent, typ
 
 ## The SessionStart hook
 
-`.claude-plugin/plugin.json` registers one hook, `SessionStart` (matcher `startup|resume`), whose command is a one-line POSIX shell dispatch that `exec`s the right platform binary under `hooks/native/<rid>/hypha-hook[.exe]`, chosen from `uname -s`/`uname -m` (Linux, Darwin arm64/x64, MINGW/CYGWIN/MSYS for Windows). `hooks/native/` is populated only by the `hook-binaries.yml` workflow (see [[Build and Release|Build-And-Release]]), never by hand.
+`.claude-plugin/plugin.json` registers one hook, `SessionStart` (matcher `startup|resume`), whose command is a one-line POSIX shell dispatch that `exec`s the right platform binary under `hooks/native/<rid>/hypha-hook[.exe]`, chosen from `uname -s`/`uname -m` (Linux, Darwin arm64/x64, MINGW/CYGWIN/MSYS for Windows). The hook entry pins `"shell": "bash"`, so Claude Code always runs this dispatch under a real bash instead of falling back to PowerShell (which can't parse it) – on Windows this means [Git for Windows](https://gitforwindows.org/) (Git Bash) is required; without it Claude Code reports a clear "shell not found" error rather than a parse error. `hooks/native/` is populated only by the `hook-binaries.yml` workflow (see [[Build and Release|Build-And-Release]]), never by hand.
 
 The binary itself is a separate, NativeAOT-published project, `Hypha.Tools.Hook`, small (single-digit MB) and free of the dependencies that would otherwise block ahead-of-time compilation. Each session start it:
 

@@ -5,6 +5,7 @@
 ## Prerequisites
 
 - [Claude Code](https://claude.com/claude-code).
+- **Windows only**: [Git for Windows](https://gitforwindows.org/), for Git Bash – the `SessionStart` hook is pinned to run under bash, so Claude Code reports a clear error naming the missing shell if it isn't installed.
 - Recommended: [`jq`](https://jqlang.github.io/jq/) – `brew install jq`, `sudo apt install jq`, or `winget install jqlang.jq`. The metamodel ships as a structural graph   (`knowledge/<tag>/metamodel/metamodel.json`, ~8 MB) with inheritance closures precomputed. Set-shaped and cross-cutting questions – *"which metaclasses have a feature typed by `Expression`"*, *"every concrete subclass of `Usage`"* – are one `jq` query against it. Without `jq` the skills fall back to reading the per-element markdown, which is slower and pulls more into context.
 
 ## Install
