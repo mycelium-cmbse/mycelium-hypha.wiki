@@ -15,6 +15,8 @@ Mycelium-Hypha is exposed in one aligned way for many AI clients as an MCP serve
 9. **Tools first**: every capability works through the tools plus the server's `instructions`, because some clients never load skills, resources or prompts.
 10. **Local only**: every client runs `hypha` on the user's machine over standard input and output. Web-only clients that need a remote server are out of scope.
 
+**Why one binary**, and not a small ahead-of-time compiled server beside the CLI: an MCP server is started once per session, so AOT's main benefit, startup time, barely matters, and a self-contained single-file build needs no installed runtime either. The generators (uml4net, Handlebars) are not AOT-compatible and must run on the user's machine, so one non-AOT binary avoids a second process, a contract between the two and a version pin between them. The cost is a larger download, about 35 MB zipped per platform, which a user needs for a first release install anyway.
+
 ## Components
 
 | Component | Kind | Role |
@@ -251,7 +253,10 @@ Every manifest is rendered from one source, `manifest.source.json` (name, versio
 | Devin Desktop (formerly Windsurf) | Manual configuration | `~/.config/devin/mcp_config.json`, skills in `~/.config/devin/skills/` or `~/.agents/skills/` | Yes (copied) | Windsurf capped all servers at 100 tools |
 | Zed | Manual configuration | `context_servers` in `settings.json`, skills in `~/.agents/skills/` | Yes (copied) | Skills for the Zed Agent only |
 | Cline | Manual configuration | `cline_mcp_settings.json`, skills in `~/.cline/skills/` | Yes (copied) | |
+| Roo Code | n/a | n/a | n/a | **Left out**: discontinued in May 2026 |
 | claude.ai web, ChatGPT web | n/a | n/a | n/a | **Out of scope**: remote servers only |
+
+Client support was checked in November 2026. The formats move fast, so check a client's own documentation before relying on its row.
 
 A manual-configuration client gets a snippet ([docs/other-clients.md](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/other-clients.md)) pointing at the launcher in a clone of the plugin's release tag, which also holds the skills to copy. No client contains tools, agents or hooks of its own.
 
@@ -264,3 +269,7 @@ A manual-configuration client gets a snippet ([docs/other-clients.md](https://gi
 - **Concurrency**: the release-operation lock refuses a second holder, or under `hypha serve` waits for it, and recovers a lock its holder left behind; generated files are written through a temporary file renamed over the target, so a reader in another process sees the old file or the new one, never half of one.
 - **First start, on every platform**: the **First start** workflow starts the committed launcher as a client does against a published tools release, on Windows, Linux and macOS (x64 and arm64), through to an install and a query.
 - `dotnet test` leaves the working tree clean.
+
+## If the single binary becomes a problem
+
+Should `hypha` turn out too large to download or too slow to start, the way out is an AOT-compiled `hypha serve` for reads only, with every write delegated to the full binary. That read-only server would also be the first consumer to justify splitting `Hypha.Knowledge` into a read project and a write project; until one exists, they stay one library, apart by namespace.
