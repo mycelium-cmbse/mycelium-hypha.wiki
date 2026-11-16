@@ -1,6 +1,6 @@
 # Tools, Plugin and Extension
 
-mycelium-hypha ships three things, each with a version and a release of its own. The plugin and the extension both run the tools.
+mycelium-hypha ships three things, each with a version and a release of its own. The plugin and the extension both run the tools. [[Architecture]] gives the design behind it.
 
 ## The tools: the `hypha` program
 

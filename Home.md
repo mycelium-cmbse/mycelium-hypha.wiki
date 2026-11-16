@@ -22,6 +22,7 @@ mycelium-hypha/
 
 - **[[Getting Started|Getting-Started]]**: installing Hypha in your client, installing your first release, example prompts.
 - **[[Tools, Plugin and Extension|Tools-Plugin-And-Extension]]**: the three things the repository ships, and how they depend on each other.
+- **[[Architecture]]**: the design: its principles, the components and their dependencies, the runtime flows, the launcher, `HYPHA_HOME`, the contracts, the packaging and every client.
 - **[[Skills and the MCP Server|Skills-And-MCP-Server]]**: the server's tools, resources and prompts, the skills that use them, and the provenance model behind every answer.
 - **[[The Knowledge Base|Knowledge-Base]]**: what Hypha answers from: the metamodel, the specification text, the textual notation, the model library, the Systems Modeling API and the cross-references.
 - **[[Hypha CLI|Hypha-CLI]]**: the `hypha` command, for scripts, CI and anyone who would rather run it by hand.
