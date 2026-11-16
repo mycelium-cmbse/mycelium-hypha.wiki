@@ -17,7 +17,7 @@ The plugin registers the server as `hypha`; `/mcp` shows it once a session has s
 
 ### VS Code with GitHub Copilot
 
-Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha). It is published for Windows x64 and Linux x64/arm64, which also covers WSL and SSH remotes, and needs VS Code 1.101 or later. It bundles its own `hypha`, so it downloads nothing. Use Copilot Chat in Agent mode: the hypha tools are in its tools picker.
+Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha). It is published for Windows x64 and Linux x64/arm64, which also covers WSL and SSH remotes, and needs VS Code 1.101 or later. VSCodium, Cursor and the other editors that install from [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha) find it there. It bundles its own `hypha`, so it downloads nothing. Use Copilot Chat in Agent mode: the hypha tools are in its tools picker.
 
 ### Claude Desktop
 

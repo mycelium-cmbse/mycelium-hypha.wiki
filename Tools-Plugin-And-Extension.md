@@ -24,7 +24,7 @@ It is released as a `vX.Y.Z` tag, through the marketplace in `.claude-plugin/mar
 
 ## The VS Code extension: the same server for GitHub Copilot
 
-The extension (`extensions/vscode/`) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha), marked as a preview, for Windows x64 and Linux x64/arm64.
+The extension (`extensions/vscode/`) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha) and to [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha) (for VSCodium, Cursor and the other editors that install from it), marked as a preview, for Windows x64 and Linux x64/arm64.
 
 ## How they fit together
 
