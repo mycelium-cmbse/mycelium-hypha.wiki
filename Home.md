@@ -1,37 +1,37 @@
 ## Introduction
 
-**Hypha** is the AI agent of the Mycelium ecosystem, a connecting filament between engineers and the OMG **SysML v2** / **KerML** specifications. It ships as a **Claude Code plugin** – skills and subagents that give grounded answers about the KerML and SysML v2 metamodel, the standard model library, the normative specification text and SysML v2 textual-notation validation.
+**Hypha** is the AI agent of the Mycelium ecosystem, a connecting filament between engineers and the OMG **SysML v2** and **KerML** specifications. It gives grounded answers about the KerML and SysML v2 metamodel, the standard model library, the Systems Modeling API, the normative specification text and SysML v2 textual-notation validation, every one saying which release it came from and how far it can be trusted.
 
-This repository is two things in one:
+Hypha answers through an **MCP server**, `hypha serve`, so it works in any AI client that starts one: Claude Code, Claude Desktop, VS Code with GitHub Copilot, Cursor, Codex, Gemini CLI, JetBrains Junie, Devin Desktop, Zed and Cline. The knowledge it answers from is fetched and generated on your own machine, on request, into one folder every client shares.
 
-1. **The `hypha` Claude plugin** – `.claude-plugin/`, `skills/`, `agents/`, `commands/`, `hooks/`: the conversational surface a user installs. It reads a knowledge base that is fetched and generated on the user's own machine, on request; nothing per-release ships in the plugin itself.
-2. **The generation pipelines** (`tools/`) that build that knowledge base from the upstream OMG sources. These are not part of the installed plugin, see [[Developers Experience|Developers-Experience]] if you want to work on them.
+The repository ships three things, each with a version of its own: the **tools** (the `hypha` program), the **plugin** (what an AI client installs) and the **VS Code extension**. [[Tools, Plugin and Extension|Tools-Plugin-And-Extension]] explains how they fit together.
 
 ```
 mycelium-hypha/
-├── .claude-plugin/   Plugin + marketplace manifests
-├── hooks/            SessionStart hook – checks installed releases against upstream
-├── skills/           Conversational workflows (metamodel lookup, spec citation, validation, ...)
-├── agents/           Subagents backing those skills
-├── commands/         Slash commands (/overview)
-├── knowledge/        Knowledge base – fetched and generated locally, one folder per release tag
-├── sources/          Raw OMG inputs – fetched locally, one folder per release tag
-└── tools/            Generation pipelines (not part of the installed plugin)
+├── .claude-plugin/    The Claude Code plugin and marketplace manifests
+├── bin/               The MCP server's launcher: starts the hypha server, downloading it the first time
+├── skills/            Conversational workflows (metamodel lookup, API lookup, spec citation, validation, ...)
+├── packaging/mcpb/    The Claude Desktop bundle's manifest
+├── extensions/vscode/ The VS Code extension for GitHub Copilot
+├── knowledge/         The knowledge base's schemas; a source checkout generates releases here
+├── sources/           The raw OMG inputs a source checkout fetches, one folder per release tag
+└── tools/             The hypha tools: the CLI, the MCP server, the launcher and the knowledge generation
 ```
 
 ## Using Hypha
 
-- **[[Getting Started|Getting-Started]]** – installing the plugin, fetching your first release, example prompts.
-- **[[Skills and Agents|Skills-And-Agents]]** – what each skill and subagent does, and the provenance model behind every answer.
-- **[[The Knowledge Base|Knowledge-Base]]** – the on-disk shape of everything Hypha reads from: metamodel, spec text, textual notation, cross-references.
-- **[[Hypha CLI|Hypha-CLI]]** – the `hypha` command line tool that fetches sources and generates the knowledge base, driven conversationally by the version-management` skill or run by hand.
+- **[[Getting Started|Getting-Started]]**: installing Hypha in your client, installing your first release, example prompts.
+- **[[Tools, Plugin and Extension|Tools-Plugin-And-Extension]]**: the three things the repository ships, and how they depend on each other.
+- **[[Skills and the MCP Server|Skills-And-MCP-Server]]**: the server's tools, resources and prompts, the skills that use them, and the provenance model behind every answer.
+- **[[The Knowledge Base|Knowledge-Base]]**: what Hypha answers from: the metamodel, the specification text, the textual notation, the model library, the Systems Modeling API and the cross-references.
+- **[[Hypha CLI|Hypha-CLI]]**: the `hypha` command, for scripts, CI and anyone who would rather run it by hand.
 
 ## Building Hypha
 
-- **[[Generation Pipelines|Generation-Pipelines]]** – the three pipelines under `tools/` that turn upstream OMG sources into the generated knowledge base (`metamodel-gen`, `knowledge-gen`,`spec-extract`).
-- **[[Developers Experience|Developers-Experience]]** – development environment, build & test commands, contribution workflow.
-- **[[Build and Release|Build-And-Release]]** – continuous integration and the release pipeline for the `hypha` CLI and hook binaries.
-- **[[Sources and Licensing|Sources-And-Licensing]]** – the upstream OMG repositories this project tracks, and how their licenses shape what is committed versus generated locally.
+- **[[Generation Pipelines|Generation-Pipelines]]**: how the upstream OMG sources become the knowledge base (`metamodel-gen`, `knowledge-gen`, `spec-extract`).
+- **[[Developers Experience|Developers-Experience]]**: the solution, build and test commands, conventions and contribution workflow.
+- **[[Build and Release|Build-And-Release]]**: continuous integration, and how the tools, the plugin and the extension are released.
+- **[[Sources and Licensing|Sources-And-Licensing]]**: the upstream repositories, and how their licenses shape what is committed and what is generated locally.
 
 ## Code Quality
 
@@ -41,17 +41,19 @@ mycelium-hypha/
 
 ## Sources
 
-The knowledge base comes from two upstream OMG repositories, one release tag at a time:
+The knowledge base comes from three upstream repositories, one release tag at a time, and one OMG document:
 
-- [Systems-Modeling/SysML-v2-Pilot-Implementation](https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation) – the metamodel XMI.
-- [Systems-Modeling/SysML-v2-Release](https://github.com/Systems-Modeling/SysML-v2-Release) – the specification PDFs, the textual-notation grammar, and the example models.
+- [Systems-Modeling/SysML-v2-Pilot-Implementation](https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation): the metamodel XMI.
+- [Systems-Modeling/SysML-v2-Release](https://github.com/Systems-Modeling/SysML-v2-Release): the specification PDFs, the textual-notation grammar, the example models and the standard model library.
+- [Systems-Modeling/SysML-v2-API-Services](https://github.com/Systems-Modeling/SysML-v2-API-Services): the OpenAPI document of the Systems Modeling API.
+- The Systems Modeling API's platform-independent model (PIM), from the OMG document server.
 
-See [[Sources and Licensing|Sources-And-Licensing]] for exact tracked commits and how each input's license shapes what is committed to this repository.
+See [[Sources and Licensing|Sources-And-Licensing]] for how each input's license shapes what is committed to this repository.
 
 ## License
 
-This repository's own code and content are licensed under **Apache-2.0** – see [LICENSE](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/LICENSE) and [NOTICE](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/NOTICE).
+This repository's own code and content are licensed under **Apache-2.0**: see [LICENSE](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/LICENSE) and [NOTICE](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/NOTICE).
 
 ## Contributions
 
-Contributions are welcome – see [[Developers Experience|Developers-Experience]] and the [Contribution guidelines](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/.github/CONTRIBUTING.md) for this project.
+Contributions are welcome: see [[Developers Experience|Developers-Experience]] and the [contribution guidelines](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/.github/CONTRIBUTING.md).

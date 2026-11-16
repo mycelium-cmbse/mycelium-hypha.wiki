@@ -1,59 +1,67 @@
 # The Knowledge Base
 
-Everything the [[skills|Skills-And-Agents]] answer from lives under `knowledge/`, generated per release tag by the pipelines described in [[Generation Pipelines|Generation-Pipelines]]. Nothing per-release is committed to this repository – it is fetched and generated on your own machine, on request (see [[Sources and Licensing|Sources-And-Licensing]] for why).
+Everything the [[MCP server|Skills-And-MCP-Server]] answers from is generated per release tag, on your own machine, by the pipelines in [[Generation Pipelines|Generation-Pipelines]]. Nothing per-release is committed to this repository (see [[Sources and Licensing|Sources-And-Licensing]] for why). Do not hand-edit generated files: regenerate them.
+
+## Where it lives
+
+The knowledge lives in the per-user `HYPHA_HOME` folder, which every client shares: by default `hypha` in the per-user application data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or `~/.local/share` on Linux, `~/Library/Application Support` on macOS), or wherever `HYPHA_HOME` points (an absolute path). It holds `sources/` (the fetched inputs), `knowledge/` (what is generated from them), `bin/` (the `hypha` the launcher downloaded) and `toolchain/` (`uv`, its Python and the specification extractor).
+
+In a source checkout, the CLI uses the checkout's own `sources/` and `knowledge/` instead; `--repository-root` names a folder explicitly. `hypha serve` never takes the folder an AI client happens to start it in.
 
 ## Layout
 
 ```
 knowledge/
-├── versions.json                                    (local, git-ignored)
-├── cross-references.schema.json                     (committed)
-├── model-library.schema.json                         (committed)
-└── <tag>/                                            (local, git-ignored)
-    ├── metamodel/
-    │   ├── index.md, index.json, metamodel.json
-    │   └── elements/<Name>.md
-    ├── spec/{kerml, sysml2}/                          (only if the OMG PDFs were supplied)
-    ├── textual-notation/
-    │   ├── index.md
-    │   ├── grammar-{kerml,sysml,graphical}.md
-    │   └── examples/
-    ├── model-library/
-    │   ├── index.json
-    │   └── packages/<slug>.md
-    └── cross-references.json
+├── versions.json                     the installed releases and the default
+├── <tag>/
+│   ├── metamodel/
+│   │   ├── index.md, index.json
+│   │   ├── metamodel.json            the structural graph (schema 2.1.0)
+│   │   ├── diagrams/
+│   │   └── elements/<Name>.md
+│   ├── textual-notation/
+│   │   ├── index.md                  the release's keyword reference, linking every example
+│   │   ├── grammar-{kerml,sysml,graphical}.md
+│   │   ├── keywords.json             (schema 1.1.0)
+│   │   └── examples/                 one page per model, with index.json (schema 1.0.0)
+│   ├── model-library/
+│   │   ├── index.json
+│   │   └── packages/<slug>.md
+│   ├── spec/{kerml,sysml2}/          only once the OMG PDFs were fetched
+│   └── cross-references.json
+└── api/
+    ├── versions.json                 the installed Systems Modeling API versions and the default
+    └── <version>/
+        ├── pim/                      the platform-independent model, as the metamodel is generated
+        ├── openapi/                  the REST/HTTP PSM, one page per path and schema
+        ├── spec/                     the API specification text
+        └── cross-references.json
 ```
 
-`knowledge/versions.json` records which releases are installed locally, which one is the current default, and the upstream commit each tag resolved to (traceability only). `knowledge/README.md` documents this layout in the repository itself and is explicit: **do not hand-edit generated files.**
+The schemas that describe these files are committed in `knowledge/`: `metamodel.schema.json`, `cross-references.schema.json`, `model-library.schema.json`, `keywords.schema.json`, `examples.schema.json` and `api-cross-references.schema.json`.
 
 ## Metamodel
 
-`knowledge/<tag>/metamodel/elements/<Name>.md` – one file per metaclass, enumeration or primitive type: front matter, Generalizations/Specializations, **Owned features**, an **Inherited features** table giving the *full effective* feature set (read it directly – it is not necessary to re-walk the generalization chain by hand), and Constraints (OCL). `index.md` / `index.json` resolve a name to an element.
+`elements/<Name>.md` has one page per metaclass, enumeration or primitive type: front matter, generalizations and specializations, **owned features**, an **inherited features** table giving the full effective feature set, **operations** (signature and `bodyCondition` OCL) and constraints (OCL). `index.md` and `index.json` resolve a name to an element.
 
-`metamodel.json` is the same content as a structural graph, with inheritance closures precomputed: classes carry `allAncestors`/`allDescendants`, plus owned and inherited attributes, operations and constraints; also enumerations, primitive types and packages. A multiplicity upper bound of `-1` means unbounded. This is what makes set-shaped questions ("every concrete subclass of `Usage`") a single `jq` query instead of a directory walk – see [[Getting Started|Getting-Started]].
+`metamodel.json` is the same content as a structural graph. The UML semantics are computed by the generator, with uml4net, and written down: inheritance closures (`allAncestors`, `allDescendants`), inherited members, the owner of a redefined or subsetted feature, opposite ends, and what redefines a member in a metaclass's context. The query API only reads those facts; it never works them out again. A multiplicity upper bound of `-1` means unbounded. Schema 2.1.0 gives every member its `xmiId`, so a diff between two releases recognizes a renamed one; a document generated in an older schema is refused with advice to regenerate.
 
-Generated by `tools/metamodel-gen` from the combined KerML/SysML v2 XMI (see [[Generation Pipelines|Generation-Pipelines]]).
+## Specification text
 
-## Specification text {#spec}
-
-`knowledge/<tag>/spec/{kerml,sysml2}/<clause>.md` – verbatim clause text plus front matter (`clause`, `title`, `document`, `version`, `pages`, `normative`), with `index.md` / `index.json`. Generated by `tools/spec-extract` (Python/pdfplumber) from the OMG specification PDFs, which are copyrighted and never committed – so this folder only exists once a release's PDFs have been fetched (`hypha fetch`, by default) and `hypha generate`'s `spec` artifact has run. That artifact provisions its own Python: it fetches and caches [`uv`](https://docs.astral.sh/uv/), which resolves or fetches a matching Python itself and runs `tools/spec-extract` through it, so no maintainer source checkout or pre-installed Python is needed any more (see [[Generation Pipelines#tools-spec-extract|Generation-Pipelines]]). Without the PDFs (or on a platform `uv` can't provision), metamodel lookup and validation still work fully; spec citation can still name the governing clause via `cross-references.json`, just not quote the text itself.
+`spec/{kerml,sysml2}/<clause>.md` holds the verbatim clause text with front matter (`clause`, `title`, `document`, `version`, `pages`, `normative`), plus `index.md` and `index.json`. It is extracted from the OMG specification PDFs, which are copyrighted and never committed, so it exists only once a release's PDFs have been fetched (by default) and its `spec` artifact has run. Without it, every other answer still works, and a citation can still name the governing clause through `cross-references.json`, but not quote it.
 
 ## Textual notation
 
-`knowledge/<tag>/textual-notation/grammar-{kerml,sysml,graphical}.md` – every grammar production grouped by specification clause, naming the metaclass it builds, the clause it is defined in, and the metamodel features it populates – all three stated by the grammar itself, never matched on a name.
-
-`knowledge/<tag>/textual-notation/index.md` is the release's keyword reference (read from its own BNF) with a link to every example, and `examples/` holds one page per model the release ships, each code block a byte-exact copy of a `sources/<tag>/textual/` model, with front matter naming its upstream path
-and the metaclasses it declares.
+`grammar-{kerml,sysml,graphical}.md` holds every production, grouped by specification clause, with the metaclass it builds, the clause it is defined in and the metamodel features it populates: all three stated by the grammar, never matched on a name. `keywords.json` gives, per grammar, each keyword and operator with the productions that write it and the metaclasses whose syntax includes it. `examples/` holds one page per model the release ships, each code block a byte-exact copy of the upstream model, with front matter naming its upstream path and the metaclasses it declares.
 
 ## Model library
 
-`knowledge/<tag>/model-library/index.json` resolves a qualified name (`ISQBase::mass`, `ScalarValues::Real`) to `{kind, file, source}`, plus package-level counts.
-`knowledge/<tag>/model-library/packages/<slug>.md` holds the verbatim declaration source for a standard-library package (ISQ, ScalarValues, SysML.sysml, ...). See `knowledge/model-library.schema.json` for the exact shape.
+`model-library/index.json` resolves a qualified name (`ISQBase::mass`, `ScalarValues::Real`) to its declaration, and `packages/<slug>.md` holds the verbatim declaration source of each standard-library package.
 
 ## Cross-references
 
-`knowledge/<tag>/cross-references.json` (shape described by the committed `knowledge/cross-references.schema.json`) links each metamodel element to the specification clause **identifier**, the grammar production, the metamodel features its syntax populates, and worked examples. Every edge carries its provenance tier (see [[Skills and Agents|Skills-And-Agents]]) and the method that produced it.
+`cross-references.json` links each metamodel element to its specification clause **identifier**, its grammar production, the metamodel features its syntax populates, and worked examples. Every edge carries its [[grounding tier|Skills-And-MCP-Server#provenance]] and the method that produced it. It never contains clause text: that decides what an answer may quote and what it may only cite.
 
-This file **never contains clause text** – only identifiers and links. That distinction is what let cross-references be committed while `spec/` could not, back when a rolling window of releases was committed at all. Nothing per-release is committed to git any more (see [[Sources and Licensing|Sources-And-Licensing]]), so the distinction no longer decides what ships in git, but it still decides what a spec-citation answer may quote versus merely cite.
+## The Systems Modeling API
 
-Generated last (see [[Generation Pipelines#order|Generation-Pipelines]]), because it reads the index and the generated examples of everything before it.
+The Systems Modeling API & Services is a second version axis, parallel to the language releases. A version is a tag of `SysML-v2-API-Services` that is also a language release tag, not older than `2025-02`. Its knowledge combines the PIM (from the OMG document server), the OpenAPI document (API-Services), the API specification PDF (SysML-v2-Release) and the KerML model the PIM refers to (Pilot-Implementation). Its `cross-references.json` carries identifiers only, and prefers a link the specification or the OpenAPI document states (`mapping-table`, `type-constant`) over one matched on a name (`same-name`).

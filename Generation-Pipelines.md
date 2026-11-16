@@ -1,88 +1,88 @@
 # Generation Pipelines
 
-Three pipelines under `tools/` turn the raw OMG sources in `sources/<tag>/` into the [[knowledge base|Knowledge-Base]] under `knowledge/<tag>/`. The .NET pipelines exist only to build what the plugin reads ahead of time; `tools/spec-extract` is the exception – it ships *with* an installed plugin (a marketplace install is a full tag-pinned checkout) and now actually runs there too, via `uv` (see [[below|Generation-Pipelines#tools-spec-extract]]). All are driven by [[the `hypha` CLI|Hypha-CLI]], never by the test runner: no test writes into `knowledge/`, so `dotnet test` / `pytest` always leave the working tree clean.
+The pipelines under `tools/` turn the raw OMG sources in `sources/<tag>/` into the [[knowledge base|Knowledge-Base]] under `knowledge/<tag>/`. They run on the user's own machine, inside `hypha`: when a client installs a release, the MCP server fetches its sources and runs every generator. They are driven by [[the `hypha` CLI|Hypha-CLI]] and the server, never by the test runner: no test writes into `knowledge/`, so `dotnet test` and `pytest` leave the working tree clean.
 
 ## Generation order {#order}
 
-`tools/knowledge-gen` defines a small abstraction, `IKnowledgeGenerator` (`Artifact`, `Order`, `GenerateAsync(tag)`), registered as a collection so a full run is just a loop over `Order`:
+Each artifact is an `IKnowledgeGenerator` (`Artifact`, `Order`, `GenerateAsync(tag)`), registered as a collection, so a full run is a loop over `Order`. That loop is `IKnowledgeBuilder<TGenerator>`, shared by `hypha generate`, `move-window` and the server's install. The Systems Modeling API has a collection of its own, `IApiKnowledgeGenerator`, run over API versions instead of releases.
 
-| Order | Artifact | Generator |
-| ----- | -------- | --------- |
-| 10 | `metamodel` | `tools/metamodel-gen` |
+| Order | Release artifact | Generator |
+| ----- | ---------------- | --------- |
+| 10 | `metamodel` | `MetamodelGenerator` (`tools/metamodel-gen`) |
 | 20 | `grammar-references` | `GrammarReferenceGenerator` |
 | 30 | `textual-notation` | `TextualNotationGenerator` |
+| 33 | `keywords` | `KeywordGenerator` |
 | 35 | `model-library` | `ModelLibraryGenerator` |
-| 37 | `spec` | `SpecGenerator` (needs the OMG PDFs and provisions `uv` on demand – see [[below|Generation-Pipelines#tools-spec-extract]]) |
-| 40 | `cross-references` | `CrossReferenceGenerator` (last, it reads the index and generated examples of everything before it, including `spec`'s catalog when present) |
+| 37 | `spec` | `SpecGenerator` (needs the OMG PDFs; runs `spec-extract` through `uv`) |
+| 40 | `cross-references` | `CrossReferenceGenerator` (last: it reads the index, the grammars, the generated examples and, when present, the specification catalogs) |
 
-A generator whose inputs are absent returns `Skipped` with a reason, so CI stays green without the copyrighted/optional inputs (spec PDFs, in particular) – `spec` degrades the same way when `uv` itself can't be provisioned (offline the first time, or an unsupported platform). A generator whose inputs are present but would yield *wrong* output throws instead of guessing, a missing metamodel index, a clause title reaching
-the cross-references, a slug collision.
+| Order | API artifact | Generator |
+| ----- | ------------ | --------- |
+| 10 | `pim` | `PimGenerator` (`tools/metamodel-gen`, the metamodel generators over the PIM) |
+| 20 | `openapi` | `OpenApiGenerator` |
+| 30 | `spec` | `ApiSpecGenerator` |
+| 40 | `cross-references` | `ApiCrossReferenceGenerator` |
+
+A generator whose inputs are absent returns `Skipped` with a reason, so CI stays green without the copyrighted or optional inputs (the specification PDFs above all). A generator whose inputs are present but would yield *wrong* output throws instead: a missing metamodel index, a clause title reaching the cross-references, a slug collision. Every artifact is byte-stable: collections sort ordinally, output is LF, and nothing carries a timestamp, a machine path or culture-sensitive formatting.
+
+Progress is one record, `KnowledgeProgress`, reported per file or document by the installers and per artifact by the builder; the CLI shows it as a live display, the server sends it as MCP progress notifications.
 
 ## `tools/metamodel-gen`
 
-Reads the combined KerML/SysML v2 XMI and emits `knowledge/<tag>/metamodel/`, markdown per element plus a JSON sidecar (`metamodel.json`, `index.json`; see [[The Knowledge Base|Knowledge-Base]]). It is a class library with no entry point of its own; it registers a `MetamodelGenerator` into the shared
-`IKnowledgeGenerator` collection, and `hypha generate metamodel` runs it.
+Reads the combined KerML and SysML v2 XMI and writes `knowledge/<tag>/metamodel/`: a page per element, `index.json` and `metamodel.json`. The same generators write the API's PIM under `knowledge/api/<version>/pim/`.
 
-- **Projects**: `Hypha.MetamodelGen` (XMI reading + markdown/JSON generation) and `Hypha.MetamodelGen.Tests` (NUnit).
-- **Key dependency**: [`uml4net.xmi`](https://www.nuget.org/packages/uml4net.xmi) (Starion Group, Apache-2.0), which reads UML 2.5.1 XMI via `XmiReaderBuilder.Create().Build()`.
-- **Test fixtures**: `Hypha.MetamodelGen.Tests/Fixtures/xmi/` holds one real release's XMI, captured from `TestModel.FixtureTag`, so the tests have something real to exercise the generators against without a network fetch. It is committed as a *test fixture*, not a distributed one – it lives under `tools/`, which is never shipped with the plugin, so committing it does not reintroduce a committed knowledge floor; it only means that one fixture release is no longer regression-tested against every other release.
-- **Golden files**: `Expected/` is the one "matches a known-good baseline" check left in the repository, re-blessed by hand after an intentional format change, via the `[Explicit]` `Bless_expected_files` tests.
-- "Interesting" metaclasses are discovered via `ModelInspector`, never hardcoded.
+- **Projects**: `Hypha.Knowledge.Metamodel` and `Hypha.Knowledge.Metamodel.Tests` (NUnit). It references `Hypha.Knowledge`, never the reverse, so uml4net and Handlebars stay out of the knowledge library.
+- **uml4net computes the UML semantics; the query API only reads them.** Inheritance closures, inherited members, the owner of a redefined or subsetted feature, opposite ends and what redefines a member in a metaclass's context are computed here, with [`uml4net.xmi`](https://www.nuget.org/packages/uml4net.xmi), and written to `metamodel.json`. A question that needs a fact the JSON does not hold is a generator change first.
+- **Test fixtures**: `Hypha.Knowledge.Metamodel.Tests/Fixtures/xmi/` holds one real release's XMI (`TestModel.FixtureTag`), committed as a test fixture under `tools/`, so the tests have something real to work on without a network fetch.
+- **Golden files**: `Expected/` is the one "matches a known-good baseline" check, generated from that fixture and re-blessed by hand after an intended format change, through the `[Explicit]` `Bless_expected_files` tests.
+- "Interesting" metaclasses are discovered through `ModelInspector`, never hardcoded.
 
 ## `tools/knowledge-gen`
 
-The larger of the two class libraries (namespace `Hypha.Knowledge`), covering grammar references, textual notation, the model library and cross-references, plus release discovery/fetching/installation that backs the `hypha` verbs. Source is organized by concern:
+The knowledge library, `Hypha.Knowledge`: the layout and manifests, the contracts every generated artifact is written in (each with a source-generated `JsonSerializerContext` the generator and its readers share), looking names up and querying, and release discovery, fetching, generation and install, use and remove.
 
-| Module | Covers |
+| Folder | Covers |
 | ------ | ------ |
-| `CrossReferences/` | `CrossReferenceBuilder`, the edge types (`ClauseEdge`, `FeatureEdge`, `GrammarEdge`, `ExampleEdge`), `Provenance`, and `KnowledgeReader` – which reads already-generated knowledge back in to build the cross-references |
-| `Generation/` | The `IKnowledgeGenerator` abstraction itself, and the four concrete generators (`CrossReferenceGenerator`, `GrammarReferenceGenerator`, `ModelLibraryGenerator`, `TextualNotationGenerator`) |
-| `Grammar/` | Parses the release's BNF (`ClauseNumberComparer`, `GrammarParser`, `GrammarLinks`, `Production`) – every grammar-to-metamodel link is stated by the grammar itself |
-| `ModelLibrary/` | `DeclarationScanner` + `ModelLibraryRenderer` – scans the standard-library `.sysml`/`.kerml` sources and renders `knowledge/<tag>/model-library/` |
-| `Releases/` | Release discovery, fetching, installing and removing (`ReleaseCatalog`, `ReleaseFetcher`, `ReleaseInstaller`, `ReleaseRemover`, `CommitResolver`) and the `ReleaseWindowEvictor` used only by `hypha move-window`, never by `hypha check` |
-| `Layout/` | `KnowledgeLayout` – the `knowledge/<tag>/...` path conventions |
+| `Layout/` | `KnowledgeLayout`, `HyphaHome`: where `sources/` and `knowledge/` are, and which folder is `HYPHA_HOME` |
+| `Releases/` | Discovery, fetching, installing, removing and selecting releases, the release-operation lock, GitHub's rate limit |
+| `Api/` | The same for Systems Modeling API versions, and the API generators |
+| `Generation/` | `IKnowledgeGenerator`, `IKnowledgeBuilder<TGenerator>` and the release generators |
+| `Grammar/`, `Keywords/`, `TextualNotation/` | The release's BNF, its keywords and its examples |
+| `ModelLibrary/` | The standard library's `.sysml` and `.kerml` declarations |
+| `CrossReferences/` | The edges between elements, clauses, productions and examples, with their provenance |
+| `Query/`, `Lookup/` | `IKnowledgeQuery` and `IKnowledgeLookup`, which the CLI and the MCP server answer through |
+| `Metamodel/`, `Specification/` | The contracts of `metamodel.json`, `index.json` and the specification indexes, which the generators write and the queries read |
+| `Migration/` | The one-time copy of what earlier clients installed into `HYPHA_HOME` |
+| `Progress/` | `KnowledgeProgress`, the one progress record |
+| `Toolchain/` | `uv`, and the copy of `spec-extract` embedded in the library |
+| `Hosting/` | Running and probing processes (`uv`, a release lock's holder) |
 
-`Hypha.Knowledge.Tests` covers all of the above with NUnit, including a `[Explicit]`, `TestCategory=Live` fixture (`LiveReleaseFetch`) that really talks to GitHub, opt-in only, per [[Developers Experience|Developers-Experience]].
+`Hypha.Knowledge.Tests` covers it with NUnit, including `[Explicit]` `TestCategory=Live` fixtures that really talk to GitHub, opt-in only.
 
 ## `tools/spec-extract` {#tools-spec-extract}
 
-The one Python component in the repository (Python ≥ 3.12), scoped purely to turning the OMG specification PDFs into markdown clauses. It reads `sources/<tag>/specs/*.pdf` and writes `knowledge/<tag>/spec/{kerml,sysml2}/`, both git-ignored, since the OMG license forbids redistributing the PDFs or their extracted text (see [[Sources and Licensing|Sources-And-Licensing]]).
+The one Python component (Python 3.12 or later), scoped to turning the OMG specification PDFs into markdown clauses. It reads `sources/<tag>/specs/*.pdf` and writes `knowledge/<tag>/spec/{kerml,sysml2}/`, both git-ignored, since the OMG license forbids redistributing the PDFs or their extracted text (see [[Sources and Licensing|Sources-And-Licensing]]).
 
-Two ways to run it, both calling the same `spec_extract.pipeline` functions:
+`hypha generate spec` runs it: `SpecGenerator` fetches and caches [`uv`](https://docs.astral.sh/uv/), which resolves or fetches a matching Python and the project's dependencies itself, and runs `python -m spec_extract` through it. A source checkout runs its own `tools/spec-extract`; anywhere else, `hypha` unpacks the copy embedded in `Hypha.Knowledge` into `HYPHA_HOME`'s `toolchain/spec-extract/`. So nothing has to be installed by hand.
 
-- **`hypha generate spec --tag <tag>`** – what an installed plugin runs, and what makes spec-citation quoting work without a maintainer source checkout. `SpecGenerator` (`Hypha.Knowledge/Generation/SpecGenerator.cs`) fetches and caches [`uv`](https://docs.astral.sh/uv/) from its own GitHub releases – mirroring how the `SessionStart` hook self-fetches the `hypha` CLI (see [[Skills and Agents#the-sessionstart-hook|Skills-And-Agents]]) – then runs `uv run --project tools/spec-extract python -m spec_extract --repo-root <root> --tag <tag>`. `uv` resolves or fetches a matching Python itself and installs this project's dependencies into a managed venv on demand, so neither a pre-existing Python nor a provisioned `.venv` is needed.
-- **`pytest`** – still the maintainer-facing way to regenerate every installed release at once. Because its only output is git-ignored, this half stays deliberately test-driven: a test writing it can never dirty the repository. `test_generate.py` is what actually produces `knowledge/<tag>/spec/` when the PDFs are present; tests skip cleanly when they are not.
-
-Each layer is a pure function, unit-tested on synthetic data, with one skip-if-absent test exercising the real PDF:
+Each layer is a pure function, unit-tested on synthetic data, with one skip-if-absent test on the real PDF:
 
 | Layer | Responsibility |
 | ----- | -------------- |
-| `pdf_reader` | Accesses `pdfplumber`'s positioned chars/words – `page_count`, `extract_pages`, `extract_text`, `extract_words` |
-| `layout` | Assembles positioned words into reading-ordered lines: multi-column ordering, running header/footer/page-number stripping |
-| `clauses` | Detects headings via a successor-numbering rule (skipping TOC entries and stray numbers), grouping body text with page ranges |
-| `normative` | Splits normative prose from informative NOTE/EXAMPLE blocks, flagging `shall`/`must` clauses, losslessly |
-| `markdown` | Renders one clause to deterministic markdown – front matter plus body, e.g. `07.04.02-concrete-syntax.md` |
-| `pipeline` | Wires the above: `extract_document(pdf, DocMeta)` → clauses, `write_clauses(clauses, out_dir)` → files |
+| `pdf_reader` | `pdfplumber`'s positioned characters |
+| `layout` | Reading-ordered lines from positioned characters: multi-column ordering, running header, footer and page-number stripping |
+| `clauses` | Headings found by a successor-numbering rule (skipping table-of-contents entries and stray numbers), with body text and page ranges |
+| `normative` | Normative prose apart from informative NOTE and EXAMPLE blocks, losslessly |
+| `markdown` | One clause as deterministic markdown, front matter and body |
+| `pipeline` | `extract_document(pdf, DocMeta)` to clauses, `write_clauses(clauses, out_dir)` to files |
 
-`pdfplumber` (MIT) was chosen over PyMuPDF (AGPL-3.0/commercial) for a clean Apache-2.0 fit, and because it exposes the positioned words/chars the clause-detection layer needs.
-
-### Running it
+`pdfplumber` (MIT) was chosen over PyMuPDF (AGPL-3.0 or commercial) for a clean Apache-2.0 fit, and because it exposes the positioned characters the clause detection needs.
 
 ```sh
 cd tools/spec-extract
-python -m venv .venv && . .venv/Scripts/activate   # or source .venv/bin/activate
-pip install -e .[dev]
-ruff check .
-pytest
-pytest tests/test_clauses.py::test_detects_clauses_and_groups_body   # one test
+uv sync --extra dev            # the versions CI and hypha generate use
+uv run --extra dev ruff check .
+uv run --extra dev pytest
 ```
 
-Or, without a local Python install, via `uv`:
-
-```sh
-uv run --python 3.12 --extra dev pytest
-```
-
-`python -m spec_extract --repo-root <path> --tag <tag> [--out-root <path>]` is the non-pytest entry point `SpecGenerator` drives (`--out-root` defaults to `--repo-root`; a caller redirecting output, e.g. `hypha generate --output`, passes it explicitly so `sources/<tag>/specs/` is still read from `--repo-root` while only the write target moves).
-
-Freezing this environment into a distributable binary was considered and rejected: it would pull in ~104 MB / 2,910 files of native wheels (Pillow, cryptography, pdfminer), and PyInstaller/Nuitka are least reliable at exactly that weight. Shipping the *interpreter fetch* instead – `uv` resolves or fetches a matching Python itself, rather than a frozen build carrying one – sidesteps that weight entirely, and is what let spec-citation stop being maintainer-only.
+Freezing the environment into a distributable binary was considered and rejected: about 104 MB of native wheels, at exactly the weight PyInstaller and Nuitka are least reliable. Fetching the interpreter through `uv` instead sidesteps that weight.

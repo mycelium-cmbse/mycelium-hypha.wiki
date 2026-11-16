@@ -1,47 +1,57 @@
 # Build and Release
 
-There are **two independent things** that get released out of this repository, on two independent version schemes:
+Three things are released from this repository, each on a version line of its own (see [[Tools, Plugin and Extension|Tools-Plugin-And-Extension]]). The step-by-step procedure is [RELEASING.md](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/RELEASING.md); this page gives the shape of it.
 
-| What | Tag scheme | Source of truth |
-| ---- | ---------- | ---------------- |
-| The `hypha` plugin itself | bare `v<MAJOR.MINOR.PATCH>` | `.claude-plugin/marketplace.json`, which pins the plugin to a specific tag |
-| The `hypha` CLI (`Hypha.Tools`) | `tools-v<MAJOR.MINOR.PATCH>` | `.claude-plugin/plugin.json`'s `hyphaCliVersion` field, which the SessionStart hook downloads |
+| What | Tag | Released by |
+| ---- | --- | ----------- |
+| The tools (`hypha`, `Hypha.Tools`) | `tools-vX.Y.Z` | the **Release** workflow (`release.yml`) |
+| The plugin | `vX.Y.Z` | a tag on the merged version bump, and its GitHub release |
+| The VS Code extension | none | the **Publish VS Code extension** workflow (`publish-vscode.yml`) |
 
-Both are driven by manually-dispatched GitHub Actions workflows, nothing releases on a push.
+Every release workflow is started by hand; nothing is released on a push.
 
-## `release.yml` – releasing the CLI
+## The order of a release
 
-Manually dispatched with a SemVer `version` input. Steps:
+The plugin and the extension depend on the tools: the plugin's launcher downloads the tools version `bin/hypha-launch.json` names, and the extension bundles one built from its `tools-v` tag. So:
 
-1. Validates the input is SemVer (via an environment variable, not `${{ }}` interpolation, to avoid script injection); a `-` suffix marks it as a pre-release.
-2. Sets up .NET 10, Python 3.12 and the `spec-extract` virtualenv (from a locked, wheels-only requirements file).
-3. `dotnet restore && dotnet test`: the knowledge-regeneration determinism proof (see [[Developers Experience|Developers-Experience]]) must pass before anything ships.
-4. `dotnet pack`s the `Hypha.Tools` project into a dotnet-tool `.nupkg`.
-5. Pushes it to NuGet, skipped gracefully with a notice if `NUGET_API_KEY` is not configured; the package is still attached to the GitHub release either way.
-6. `dotnet publish`es self-contained, single-file builds for `win-x64`, `linux-x64`, `osx-x64` and `osx-arm64`.
-7. **Smoke test**: runs the freshly published `linux-x64` binary through `fetch --tag 2026-05 --no-specs` then `generate --tag 2026-05 --output <tmp>`, and asserts at least 100 files were generated. `2026-05` is used because it is the same tag committed as the `Hypha.MetamodelGen.Tests` fixture, so it is known-good.
-8. Generates `THIRD-PARTY-NOTICES.txt` via `nuget-license` for the transitive dependencies, plus a hand-appended .NET Runtime (MIT) credit, needed because the self-contained builds bundle the whole runtime.
-9. Zips each platform's publish output (plus `NOTICE`, `LICENSE`, `THIRD-PARTY-NOTICES.txt`) into `ReleaseBuilds/hypha-<version>-<rid>.zip` and records a SHA-256 for each in `RELEASE_NOTES.md`.
-10. Tags the commit `tools-v<version>` and pushes the tag.
-11. Drafts a GitHub Release (`softprops/action-gh-release`, pinned to a commit SHA rather than a tag, since it holds a content-write token) attaching the zips, the `.nupkg` and the notices. The release is left as a **draft**, a human still publishes it.
+1. **The tools**: run the Release workflow, review the draft release and publish it, keeping the `| asset | SHA256 |` table in its notes (the launcher checks every download against it). Then run **First start** with that version.
+2. **The plugin**: set `version` and `hyphaVersion` in `manifest.source.json`, write every manifest from it (`dotnet test mycelium-hypha.sln --filter "FullyQualifiedName~PackageManifestTests.Bless_the_manifests"`), move the CHANGELOG's `[Unreleased]` under the new version, and merge that. Tag the merge commit `vX.Y.Z` and push the tag, then write and publish the GitHub release.
+3. **The VS Code extension**: bump its version and CHANGELOG, merge, then run Publish VS Code extension with the tools version.
 
-## `hook-binaries.yml` – building the SessionStart hook
+Before a tools release that clients download for the first time, a pre-release (`X.Y.Z-beta.N`) is published and verified in the clients first, from a plugin checkout whose `hyphaVersion` names it.
 
-Manually dispatched. Builds `Hypha.Tools.Hook` via NativeAOT on **four native runners**, one per target platform (`win-x64`, `linux-x64`, `osx-x64`, `osx-arm64`), because true cross-OS AOT publishing is not reliable, unlike `release.yml`'s single-runner cross-publish for the self-contained CLI builds. It commits the resulting binaries into `hooks/native/<rid>/` if they changed. This is the **only** compiled binary this repository commits, and deliberately lives outside `hooks/bin/`/`bin/`, which `.gitignore` otherwise excludes at any depth. See [[Skills and Agents#the-sessionstart-hook|Skills-And-Agents]] for what the resulting binary does.
+## The workflows
 
-## Cutting a release
+### `release.yml`: the tools
 
-1. Confirm `dotnet test mycelium-hypha.sln` and `pytest` (in `tools/spec-extract`) are green.
-2. Dispatch `release.yml` with the new CLI version, if the CLI changed.
-3. Dispatch `hook-binaries.yml` if `Hypha.Tools.Hook` changed, and commit the updated `hooks/native/<rid>/` binaries.
-4. Bump `hyphaCliVersion` in `.claude-plugin/plugin.json` if the CLI version moved.
-5. Publish the draft GitHub Release from `release.yml`.
-6. Tag the plugin itself `v<MAJOR.MINOR.PATCH>` and update `.claude-plugin/marketplace.json`'s pinned ref if the plugin's own version changed.
+Started with a SemVer `version`; a `-` suffix makes it a pre-release.
+
+1. Builds and runs the full test suite.
+2. Packs `Hypha.Tools` as a `dotnet tool` and pushes it to nuget.org (skipped with a notice when `NUGET_API_KEY` is not configured). A pre-release goes to nuget.org too, marked as one; a version there can be unlisted but never deleted.
+3. Publishes a self-contained, single-file `hypha` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`, without ReadyToRun (measured: 230 ms faster to a first answer, for an executable half again as big).
+4. **Smoke-tests** the `linux-x64` build: it fetches release 2026-05 and generates its knowledge, since a single-file bundle can fail in ways the in-process tests cannot see.
+5. Generates `THIRD-PARTY-NOTICES.txt` for the bundled dependency closure, zips each platform with an SPDX SBOM, and lists each archive's SHA-256 in the release notes.
+6. Tags `tools-vX.Y.Z` and opens a **draft** release with the archives and the package. A person publishes it.
+
+### `first-start.yml`: the tools, as a client starts them
+
+Started with a tools version after it is published. On `win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64` and `osx-x64` it starts the committed launcher through the extensionless `bin/hypha-launch` with nothing cached, as a client does, and checks: an immediate answer while `hypha` downloads, the checksum and the handover, the real tools, `hypha_release_status`, an install and a query, and the exit.
+
+### `launcher-binaries.yml`: the launcher
+
+Started by hand after any change to `Hypha.Launcher`. Builds `hypha-launch` with NativeAOT on each platform's own runner and commits the binaries into `bin/` (`hypha-launch.exe`, and `<rid>/hypha-launch` for `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`). NativeAOT keeps it at a few MB, where a self-contained build would be about 90 MB. The plugin's `.mcpb` bundle carries the committed binaries, so run it before tagging a plugin release whose launcher changed.
+
+### `desktop-bundle.yml`: the Claude Desktop bundle
+
+Runs on a pushed plugin tag `vX.Y.Z`: packs `hypha-X.Y.Z.mcpb` from the tagged tree (`packaging/mcpb/manifest.json`, the launchers in `bin/` and an icon), refusing a tag whose version the manifest does not carry. Publishing the GitHub release runs it again, which attaches the bundle; it never creates a release itself.
+
+### `publish-vscode.yml`: the VS Code extension
+
+Started with the tools version the bundled `hypha` is built from, the targets (`win32-x64 linux-x64 linux-arm64` by default), whether it is a pre-release, and where to publish: the Visual Studio Marketplace and Open VSX, both through trusted publishing. It refuses when `tools/` or `sources/PrimitiveTypes.xmi` differs from that tools tag, since the bundled `hypha` would not be that release. It runs in the `vscode-marketplace` environment, which needs a reviewer's approval.
 
 ## Code quality
 
-[GitHub Actions](https://github.com/mycelium-cmbse/mycelium-hypha/actions) also run
-`build-test-sonar.yml` on every push and pull request, see [[Developers Experience|Developers-Experience]] for what it checks.
+`build-test-sonar.yml` runs on every pull-request commit and every push to `development` or `main`; see [[Developers Experience|Developers-Experience#continuous-integration]].
 
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=coverage)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)

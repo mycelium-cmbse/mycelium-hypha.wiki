@@ -1,44 +1,51 @@
 # Getting Started
 
-> NOTE: This page covers installing and using the `hypha` **plugin** conversationally. If you want to run the underlying CLI yourself, or work on the generation pipelines, see [[Hypha CLI|Hypha-CLI]] and [[Developers Experience|Developers-Experience]].
+> This page covers using Hypha from an AI client. To run the `hypha` command yourself, see [[Hypha CLI|Hypha-CLI]]; to work on Hypha, see [[Developers Experience|Developers-Experience]].
 
-## Prerequisites
-
-- [Claude Code](https://claude.com/claude-code).
-- **Windows only**: [Git for Windows](https://gitforwindows.org/), for Git Bash – the `SessionStart` hook is pinned to run under bash, so Claude Code reports a clear error naming the missing shell if it isn't installed.
-- Recommended: [`jq`](https://jqlang.github.io/jq/) – `brew install jq`, `sudo apt install jq`, or `winget install jqlang.jq`. The metamodel ships as a structural graph   (`knowledge/<tag>/metamodel/metamodel.json`, ~8 MB) with inheritance closures precomputed. Set-shaped and cross-cutting questions – *"which metaclasses have a feature typed by `Expression`"*, *"every concrete subclass of `Usage`"* – are one `jq` query against it. Without `jq` the skills fall back to reading the per-element markdown, which is slower and pulls more into context.
+Nothing else needs installing: no .NET, Python, Git or `jq`. The first time a client starts Hypha's server, the launcher downloads the matching `hypha` (a few seconds, about 35 MB) and keeps it in the per-user `hypha` folder, `HYPHA_HOME`. Every client on the machine shares that folder, so a release installed from one answers in all of them.
 
 ## Install
 
-1. Add the marketplace and install the plugin:
+### Claude Code
 
-   ```
-   /plugin marketplace add mycelium-cmbse/mycelium-hypha
-   /plugin install hypha@mycelium
-   ```
+```
+/plugin marketplace add mycelium-cmbse/mycelium-hypha
+/plugin install hypha@mycelium
+```
 
-   `/plugin list` confirms it is installed, but installing only adds a `SessionStart` hook, and that hook only runs at session start, so nothing about SysML v2/KerML data happens yet.
+The plugin registers the server as `hypha`; `/mcp` shows it once a session has started. `/overview` shows what Hypha can do, with example prompts.
 
-2. **Start a new session, or resume one** (`claude --resume` / `--continue`) so the hook actually runs it does not fire mid-session. It quietly compares what is installed locally against what is offerable upstream and feeds the result into Claude's context as `additionalContext`; expect no visible output unless there is something to report. See [[Skills and Agents#the-sessionstart-hook|Skills-And-Agents]] for what it checks.
+### VS Code with GitHub Copilot
 
-3. Ask it, for example, *"what SysML v2 releases are available?"* Claude will report that nothing is installed yet, name the releases available upstream, and ask which one to fetch – this is the first visible sign anything happened. Confirm a release, and it fetches and generates it for you (see [[The Knowledge Base|Knowledge-Base]] and [[Hypha CLI|Hypha-CLI]]).
+Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha). It is published for Windows x64 and Linux x64/arm64, which also covers WSL and SSH remotes, and needs VS Code 1.101 or later. It bundles its own `hypha`, so it downloads nothing. Use Copilot Chat in Agent mode: the hypha tools are in its tools picker.
 
-4. Ask your real question. Metamodel lookup and validation work as soon as a release is installed; **spec citation additionally needs the specification text generated locally**, which `hypha generate` now does on its own once a release's OMG PDFs are fetched – no maintainer source checkout needed any more (see [[The Knowledge Base#spec|Knowledge-Base]]).
+### Claude Desktop
 
-Run `/overview` at any point for a fixed summary of Hypha's three capabilities with example prompts.
+Download `hypha-<version>.mcpb` from the newest plugin [release](https://github.com/mycelium-cmbse/mycelium-hypha/releases) and open it: Claude Desktop installs it as an extension.
+
+### Other clients
+
+Copilot, Cursor and Codex read the plugin as an Agent Plugin, and Gemini CLI as an extension. JetBrains Junie, Devin Desktop, Zed and Cline start the server from a configuration file you write once: [docs/other-clients.md](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/other-clients.md) gives it for each.
+
+## First use
+
+1. Ask, for example, *"what SysML v2 releases are available?"* The server reports that nothing is installed yet, names what is offered upstream and asks which release to install.
+2. Ask it to install one. `hypha_install_release` downloads the release's sources and generates its knowledge, reporting progress; it takes a few minutes, most of it the specification text. The release becomes the default once it is generated.
+3. Ask your real question. Every answer names the release it came from, and answers from the default unless you name another.
+
+**GitHub's rate limit.** Without a token, GitHub allows 60 API requests an hour; a check costs about three and an install about five. When few are left, the answers carry a notice; set `GITHUB_TOKEN` (or `GH_TOKEN`) to a GitHub token, which needs no scopes, where the client starts the server to raise the limit to 5,000.
+
+**Coming from an earlier Hypha.** The first start copies the releases the Claude plugin and the VS Code extension installed in their own folders into `HYPHA_HOME`, once. A release generated in an older format is left out, because it would answer wrongly: `hypha_release_status` names each one it left out, and installing it again fixes it.
 
 ## Example prompts
 
-- **Metamodel lookup**: "What features does `PartUsage` own and inherit?", "How does `ConnectionUsage` relate to `ConnectionDefinition`?", or "Which metaclasses specialize `Feature`?"
-- **Model library lookup**: "What does `ISQBase::mass` look like?", "Where is `ScalarValues::Real` defined?"
-- **Spec citation**: "What does the SysML v2 spec say about conformance?" or "Quote the normative rule for redefinition."
+- **Metamodel**: "What features does `PartUsage` own and inherit?", "Which metaclasses specialize `Feature`?", "How does `ConnectionUsage` relate to `ConnectionDefinition`?"
+- **Model library**: "What does `ISQBase::mass` look like?", "Where is `ScalarValues::Real` defined?"
+- **Systems Modeling API**: "Which operation creates a project?", "What does the `Commit` schema hold?"
+- **Specification**: "What does the SysML v2 spec say about conformance?", "Quote the normative rule for redefinition."
 - **Validation**: "Is this valid SysML v2? `part def Vehicle { attribute mass : Real[2..1]; }`"
-- **Release management**: "What releases are available?", "Fetch the latest", "Switch to 2026-04", "Remove 2026-03".
+- **Releases**: "What releases are available?", "Install the newest", "Switch to 2026-04", "Remove 2026-03", "What changed between 2026-04 and 2026-05?"
 
 ## Releases
 
-KerML and SysML v2 are released on a rolling tag cadence (`YYYY-MM`), and Hypha generates its knowledge base **per release tag**. Nothing is pre-installed – the first thing a fresh install does is ask which release to fetch.
-
-Manage this conversationally, in plain language, and Claude drives the underlying `hypha` CLI for you (`check` / `discover` / `fetch` / `generate` / `use` / `remove`). It always states what the current default release is, and asks before fetching (real time, real bandwidth) or removing (deletes that release's files for good). The skills state which release an answer came from, and answer from the default unless you name one.
-
-See [[Hypha CLI|Hypha-CLI]] if you would rather run these commands yourself.
+KerML and SysML v2 are released on a rolling tag cadence (`YYYY-MM`), and Hypha generates its knowledge **per release tag**; the Systems Modeling API is a version axis of its own. Nothing is pre-installed. Ask in plain language, and the server's release tools (`hypha_check_releases`, `hypha_install_release`, `hypha_use_release`, `hypha_remove_release`) do it; installing and removing ask first, since one takes real time and bandwidth and the other deletes that release's files for good.
