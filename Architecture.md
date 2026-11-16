@@ -1,6 +1,6 @@
 # Architecture
 
-One implementation of Hypha for every AI client, exposed in one aligned way: an MCP server. All knowledge (the metamodel, the grammar, the cross-references, the model library, the specification text) is generated on the user's own machine; nothing generated is distributed. [[Tools, Plugin and Extension|Tools-Plugin-And-Extension]] gives the short version; this page gives the design.
+Mycelium-Hypha is exposed in one aligned way for many AI clients as an MCP server. All knowledge (the metamodel, the grammar, the cross-references, the model library, the specification text) is generated on the user's own machine; nothing generated is distributed. [[Tools, Plugin and Extension|Tools-Plugin-And-Extension]] gives the short version; this page describes the design.
 
 ## Principles
 
@@ -14,13 +14,6 @@ One implementation of Hypha for every AI client, exposed in one aligned way: an 
 8. **Clients are packaging only**: one repository carries every client's manifest over the same `skills/` and the same `hypha-launch`; no client has logic of its own.
 9. **Tools first**: every capability works through the tools plus the server's `instructions`, because some clients never load skills, resources or prompts.
 10. **Local only**: every client runs `hypha` on the user's machine over standard input and output. Web-only clients that need a remote server are out of scope.
-
-### Why one binary, and not an AOT server beside a CLI
-
-- An MCP server is long-lived, started once per session, so ahead-of-time compilation's main benefit, startup time, barely matters.
-- A self-contained single-file .NET build needs no installed runtime, just like AOT.
-- The generators (uml4net, Handlebars) are not AOT-compatible, and they must run on the user's machine. One non-AOT binary avoids a second process, a JSON contract between processes and a version pin between them.
-- The cost is a larger download (about 35 MB zipped per platform), which a user needs anyway for their first release install.
 
 ## Components
 
